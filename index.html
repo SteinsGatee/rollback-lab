@@ -2,160 +2,72 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b1017">
-<meta name="description" content="复现网络延迟、抖动、丢包和乱序下的游戏输入预测与回滚重演。提供交互对战、时间轴、策略对照及逐帧一致性验证。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Rollback Lab · 对战回滚实验室</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2366e9cd' d='M16 4 0 16l16 12V4zm16 0L16 16l16 12z'/%3E%3C/svg%3E">
+<meta name="description" content="看清联机对战怎么掩盖延迟：先猜对手的按键，猜错就倒回去重算。See how online versus games hide lag: guess the other player's keys, then rewind when the guess was wrong.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2314597d'/%3E%3Cpath d='M12 6 5 12l7 6z' fill='%23fff'/%3E%3Cpath d='m19 6-7 6 7 6z' fill='%23ffb37e'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css">
 <script type="module" src="./app.mjs"></script>
 </head>
 <body>
 <svg id="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
-  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
-  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M5 5v14m14 0L9 12l10-7z"/></symbol>
-  <symbol id="i-next" viewBox="0 0 24 24"><path d="M19 5v14M5 19l10-7L5 5z"/></symbol>
-  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3v18l15-9z"/></symbol>
-  <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="5" d="M8 5v14M16 5v14"/></symbol>
-  <symbol id="i-game" viewBox="0 0 24 24"><path d="m3 10-1 8q0 4 4 1l3-3h6l3 3q4 3 4-1l-1-8q-.5-5-5-5H8q-4.5 0-5 5ZM6 11h4M8 9v4m7-1h.1m2-2h.1"/></symbol>
-  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 9a8.4 8.4 0 1 1 .3 7M4 3v6h6"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 2 4 6v6q0 6 8 10 8-4 8-10V6zM8 12l3 3 5-6"/></symbol>
-  <symbol id="i-signal" viewBox="0 0 24 24"><path d="M2 12h4l3-9 5 18 3-9h5"/></symbol>
-  <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h.1M12 12h.1m3.9 4h.1" stroke-width="3"/></symbol>
-  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7z"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7z"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4v16l13-8z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
 </svg>
 <header>
-  <div class="wrap line">
-    <div class="brand"><svg aria-hidden="true" viewBox="0 0 42 32"><path fill="#64eccf" d="M20 1 0 16l20 15V1Zm21 0L21 16l20 15V1Z"/><path fill="#0b1017" d="M16 10 8 16l8 6ZM37 10l-8 6 8 6Z"/></svg>Rollback Lab<span>对战回滚实验室</span></div>
-    <nav>
-      <button id="import"><svg><use href="#i-upload"/></svg>导入<span>录像</span></button>
-      <input hidden type="file" accept=".json,application/json" id="file">
-      <button id="export"><svg><use href="#i-download"/></svg>导出<span>录像</span></button>
-      <a href="https://github.com/SteinsGatee/rollback-lab" aria-label="GitHub 源码">GitHub ↗</a>
-    </nav>
-  </div>
+<strong><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#14597d"/><path d="M12 6 5 12l7 6z" fill="#fff"/><path d="m19 6-7 6 7 6z" fill="#ffb37e"/></svg>Rollback Lab</strong>
+<span class="local" data-en="Runs on this device only">只在本机运行</span>
+<button id="lang"></button>
 </header>
-<main class="wrap">
-  <div id="message" role="status" hidden></div>
-  <noscript>请启用 JavaScript 来运行动画和回滚实验。</noscript>
-  <div class="workspace">
-    <div class="viewer">
-      <section class="card arena">
-        <div class="line stagebar">
-          <div class="row"><h1>暮港对决</h1><span class="tag" id="source">示例录像</span></div>
-          <div id="views" class="switch" aria-label="回放视图" role="group">
-            <button data-mode="first" aria-pressed="false">原始预测</button>
-            <button data-mode="final" aria-pressed="false">修正后</button>
-            <button data-mode="overlay" aria-pressed="true">叠加</button>
-          </div>
-        </div>
-        <div id="screen">
-          <canvas id="arena" width="1000" height="480" role="img" aria-label="暮港对决。左侧青色为本地，右侧橙色为远端。半透明残影表示首播偏差。"></canvas>
-          <div class="overlay" id="status" hidden><strong id="status-title"></strong><span id="status-note"></span></div>
-        </div>
-        <div class="line hint">
-          <div id="controls"><span class="keyboard"><kbd>WASD</kbd> 移动　<kbd>空格</kbd> 强击</span><span class="touch">拖动画面移动 · 守住左侧</span><span class="soft">· 自动接球，守住左侧</span></div>
-          <div class="row" id="live-buttons" hidden>
-            <button id="strike">强击</button><button id="live-pause">暂停</button><button id="stop">结束并校验</button>
-          </div>
-          <button id="start" class="accent"><svg><use href="#i-game"/></svg><span>亲自对战</span></button>
-        </div>
-      </section>
-      <section class="card track">
-        <div class="line">
-          <div class="row transport">
-            <button id="play" aria-label="播放录像" class="accent"><svg><use href="#i-play"/></svg></button>
-            <button id="prev" aria-label="上一帧" title="上一帧（←）"><svg><use href="#i-prev"/></svg></button>
-            <button id="next" aria-label="下一帧" title="下一帧（→）"><svg><use href="#i-next"/></svg></button>
-            <output id="frame"></output>
-            <select id="speed" aria-label="回放速度">
-              <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option>
-            </select>
-          </div>
-          <button id="worst"><svg><use href="#i-target"/></svg>最大偏移</button>
-        </div>
-        <div class="scope">
-          <canvas id="chart" role="img" aria-label="上方橙色条为每帧远端位置偏差，下方青色条为收包触发的回滚深度"></canvas>
-          <input id="timeline" type="range" min="1" max="1800" value="1" aria-label="跳转到录像帧">
-          <b id="needle"></b>
-        </div>
-        <div class="line legend"><span class="row"><span><i class="peach"></i>位置偏差</span><span><i></i>回滚深度</span></span><output id="time"></output></div>
-        <div class="inspect">
-          <div>预测 → 实际 <b id="input-detail"></b></div>
-          <div>抵达时间 <b id="arrival"></b></div>
-          <div>位置偏差 <b id="offset"></b></div>
-          <div>本帧重演 <b id="redone"></b></div>
-        </div>
-        <details id="changes">
-          <summary>逐次查看回滚</summary>
-          <div class="line">
-            <button id="earlier" aria-label="上一次回滚"><svg><use href="#i-prev"/></svg></button>
-            <input type="range" id="event" min="1" max="1" aria-label="选择回滚事件">
-            <button id="later" aria-label="下一次回滚"><svg><use href="#i-next"/></svg></button>
-            <output id="event-num"></output>
-          </div>
-          <p id="event-info"></p>
-          <button id="trigger">查看触发帧</button>
-        </details>
-      </section>
-    </div>
-    <aside>
-      <section class="card network">
-        <div class="line">
-          <h2><svg><use href="#i-signal"/></svg>网络模拟</h2>
-          <button id="reset" class="quiet"><svg><use href="#i-reset"/></svg>重置网络</button>
-        </div>
-        <div class="switch" id="presets" role="group" aria-label="网络预设">
-          <button data-net="ideal" aria-pressed="false">无延迟</button>
-          <button data-net="normal" aria-pressed="true">跨区</button>
-          <button data-net="chaos" aria-pressed="false">弱网</button>
-        </div>
-        <fieldset id="parameters">
-          <label>单程延迟 <output id="delay-out" for="delay"></output><input id="delay" type="range" min="0" max="500" step="1"></label>
-          <label>延迟抖动 <output id="jitter-out" for="jitter"></output><input id="jitter" type="range" min="0" max="250" step="1"></label>
-          <label>丢包概率 <output id="loss-out" for="loss"></output><input id="loss" type="range" min="0" max="50"></label>
-          <label>乱序注入 <output id="reorder-out" for="reorder"></output><input id="reorder" type="range" min="0" max="80"></label>
-        </fieldset>
-        <div class="line policy"><span>输入预测</span>
-          <div id="policy" class="switch" role="group" aria-label="预测策略"><button data-policy="hold" aria-pressed="true">沿用</button><button data-policy="idle" aria-pressed="false">归零</button></div>
-        </div>
-        <form id="seed-form" class="line">
-          <label for="seed">复现种子</label>
-          <div class="row">
-            <input id="seed" name="seed" inputmode="numeric" required pattern="[0-9]{1,10}" maxlength="10" aria-label="复现种子">
-            <button type="button" id="shuffle" aria-label="随机种子" title="随机种子"><svg><use href="#i-dice"/></svg></button>
-            <button type="submit" id="apply">应用</button>
-          </div>
-        </form>
-      </section>
-      <section class="card report">
-        <div class="line"><h2>回滚报告</h2><span class="tag" id="tickrate">60 Hz</span></div>
-        <div class="metrics">
-          <div>回滚次数<strong id="rollbacks"></strong></div>
-          <div>最深回滚<strong id="depth"></strong></div>
-          <div>累计重演<strong id="cost"></strong></div>
-          <div>P95 位置偏差<strong id="p95"></strong></div>
-        </div>
-        <div id="verified" role="status"><svg aria-hidden="true"><use href="#i-check"/></svg><span></span></div>
-        <p id="packet-count"></p>
-      </section>
-    </aside>
-  </div>
-  <section class="card insights">
-    <div class="line"><h2>同一录像，换种预测</h2><span class="soft">固定输入和收包顺序</span></div>
-    <div class="table-wrap">
-      <table><thead><tr><th>策略</th><th>错误输入</th><th>回滚次数</th><th>重演帧数</th><th>P95 偏差</th><th>收敛帧数</th></tr></thead><tbody id="compare"></tbody></table>
-    </div>
-    <details><summary>怎么看懂这场实验？</summary>
-      <p>先按「最大偏移」跳到预测最偏的一帧。右侧机体的半透明残影是当时玩家看到的位置，实体是收齐真实输入后从旧快照重演得到的位置。点「原始预测」或「修正后」可以分开看。</p>
-      <p>网络模拟只影响远端橙色一侧。按帧记录按键，按包模拟延迟、抖动、重传、额外排队。乱序注入是额外排队概率，实际乱序率也受抖动和丢包影响。更改网络参数会保留双方原始按键。修改种子会同时改变发球和网络。示例将重新生成按键，自己的录像或导入的比赛保留原始按键。选中时间轴后用左右键逐帧查看。</p>
-      <p>橙色条是首次呈现和基准的远端位置距离。青色条是收包时重演的帧数，每列取峰值，超出比赛时长的尾包归入末列。「本帧重演」表示选中帧被重算过几次。P95 表示 95% 的帧偏差不超过这个值。</p>
-      <p>「沿用」继续上一帧按键，「归零」假定对手松开所有按键。下表的错误输入按首次呈现时的按键计算。最终校验逐帧比较双方状态、光盘轨迹与比分，基准使用双方真实输入独立模拟。</p>
-      <p>「亲自对战」会开始 30 秒的新比赛并替换当前录像。用 WASD、方向键或拖动画面控制左侧机甲，按空格或点「强击」临时扩大防守范围并加速回击。上方能量槽充满后可再用强击。每次穿透对方底线得 1 分。</p>
-    </details>
-  </section>
+<main>
+<div class="lead"><div><h1 id="finding"></h1><p id="about" data-en="The other player's keys need time to cross the network. The game guesses them to draw the next frame, then rewinds to the wrong frame and recomputes once the real keys arrive.">对手的按键要过一会儿才能从网络传到。游戏先猜着画，等真正的按键到了，再倒回猜错的那一帧重算。</p></div>
+<div class="acts"><button id="start" class="main" data-en="Play a match">亲自对战</button><button id="import" data-en="Import">导入录像</button><button id="export" data-en="Export">导出录像</button><button id="share" data-en="Copy link">复制链接</button><input hidden type="file" accept=".json,application/json" id="file"></div></div>
+<div id="notice" role="status"></div>
+<noscript>请启用 JavaScript。Please turn on JavaScript.</noscript>
+<div class="work">
+<section class="viewer">
+<div class="bar"><div class="seg" id="views" role="group">
+<button data-mode="overlay" data-en="Both">对照</button><button data-mode="first" data-en="As first drawn">当时画面</button><button data-mode="final" data-en="Corrected">重算之后</button></div>
+<span id="source"></span><button id="demo" data-en="Back to the example">恢复示例</button></div>
+<div id="screen"><canvas id="arena" width="1000" height="480" role="img"></canvas>
+<div class="overlay" id="status" hidden><strong id="status-title"></strong><span id="status-note"></span></div></div>
+<div class="bar" id="live-bar" hidden><p id="controls"></p><div class="push"><button id="strike" data-en="Strike">强击</button><button id="live-pause"></button><button id="stop" data-en="Finish and check">结束并核对</button></div></div>
+<div class="bar" id="replay-bar"><button id="play" class="icon main"><svg><use href="#i-play"/></svg></button><button id="prev" class="icon"><svg><use href="#i-prev"/></svg></button><button id="next" class="icon"><svg><use href="#i-next"/></svg></button>
+<select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select>
+<output id="frame"></output><div class="push"><button id="worst" data-en="Go to the worst frame">跳到偏得最远的一帧</button></div></div>
+<div class="scope"><canvas id="chart" role="img"></canvas><input id="timeline" type="range" min="1" max="1800" value="1"><b id="needle"></b></div>
+<div class="legend"><span><i class="off"></i><span data-en="How far off the opponent was drawn">对方画偏了多少</span></span><span><i></i><span data-en="How many frames were rewound">倒回了几帧</span></span><output id="time"></output></div>
+<dl id="facts"></dl>
+<div class="tape"><div class="names"><span data-en="Guessed">先猜</span><span data-en="Actual">实际</span></div><ol id="tape" role="img"></ol></div>
+<div id="changes"><div class="bar"><button id="earlier" class="icon"><svg><use href="#i-prev"/></svg></button><button id="later" class="icon"><svg><use href="#i-next"/></svg></button><output id="event-num"></output></div><p id="event-info"></p></div>
+</section>
+<aside>
+<section id="network"><h2 data-en="Network">网络</h2>
+<div class="seg" id="presets" role="group"><button data-net="ideal" data-en="No delay">无延迟</button><button data-net="normal" data-en="Far away">跨区</button><button data-net="chaos" data-en="Poor">弱网</button></div>
+<fieldset>
+<label for="delay"><span data-en="Delay, one way">单程延迟</span><output id="delay-out" for="delay"></output><input id="delay" type="range" min="0" max="500" step="1"></label>
+<label for="jitter"><span data-en="Jitter">忽快忽慢</span><output id="jitter-out" for="jitter"></output><input id="jitter" type="range" min="0" max="250" step="1"></label>
+<label for="loss"><span data-en="Packets lost">丢包</span><output id="loss-out" for="loss"></output><input id="loss" type="range" min="0" max="50"></label>
+<label for="reorder"><span data-en="Held back, arriving out of order">额外排队，造成乱序</span><output id="reorder-out" for="reorder"></output><input id="reorder" type="range" min="0" max="80"></label>
+</fieldset>
+<form id="seed-form"><label for="seed" data-en="Seed">随机种子</label><input id="seed" name="seed" inputmode="numeric" required pattern="[0-9]{1,10}" maxlength="10"><button type="submit" data-en="Apply">应用</button><button type="button" id="shuffle" data-en="Random">换一个</button></form>
+</section>
+<section id="policies"><h2 data-en="Same match, two guesses">同一局，两种猜法</h2><table><thead id="policy"></thead><tbody id="compare"></tbody></table><p id="packets"></p></section>
+</aside>
+</div>
+<section class="formats"><h2 data-en="How to read this">怎么看懂</h2>
+<section><h3 data-en="The picture">画面</h3><p data-en="In “Both”, the solid ship is where the opponent really was, and the faint one is where the player saw it at the time. Orange bars show how far apart the two were. Blue bars show how many frames were rewound when a key arrived. Step through frames with the left and right arrow keys.">「对照」里，实心的是对方真正的位置，半透明的是玩家当时看到的位置。橙色条是两者差多远，蓝色条是按键到达时倒回了几帧。用左右方向键可以逐帧看。</p></section>
+<section><h3 data-en="The two rows of keys">两排按键</h3><p data-en="Each column is one frame, and the last one is now. The top row is the guess used when that frame was first drawn, and turns orange when it was wrong. The bottom row is the real key. A question mark means it has not arrived yet. Dark cells are strikes.">一列是一帧，最右边是现在。上排是第一次画这一帧时的猜测，猜错会变橙；下排是对手真正按的键，问号表示此刻还没传到。深色格是强击。</p></section>
+<section><h3 data-en="Network">网络</h3><p data-en="Only the orange side goes through the network. Lost packets are sent again after a timeout and can be lost again. Changing these settings keeps every key in the match. A new seed changes both the serve and the network, and the example gets new keys too.">只有橙色一方经过网络。丢掉的包会在超时后重发，重发也可能再丢。改这些参数不会改动双方的按键。换种子会同时改变发球和网络，示例的按键也会重新生成。</p></section>
+<section><h3 data-en="Two ways to guess">两种猜法</h3><p data-en="“Last key” assumes the opponent is still holding the previous key. “No key” assumes nothing is pressed. Both columns use the same keys and the same arrival times.">「沿用上一个」当作对手还按着上一个键，「当作松手」当作对手什么都没按。两列用的是同一局按键和同样的到达时间。</p></section>
+<section><h3 data-en="Why the end result is right">凭什么说最后一致</h3><p data-en="A second simulation runs the same match with no delay. At the end, position, speed, cooldown, score and disc are compared on every frame. If anything differs, the page names the first frame and field.">另有一份没有延迟的模拟，用双方真正的按键算同一局。结束后逐帧比较坐标、速度、冷却、比分和光盘，有一项不同就会写出是第几帧的哪一项。</p></section>
+<section><h3 data-en="Playing a match">亲自对战</h3><p data-en="You are the blue ship on the left. Move with WASD, the arrow keys or by dragging on the picture. The shield returns the disc by itself. Space strikes: for 9 frames the shield is wider and the disc leaves faster, then the bar has to refill. A match lasts 30 seconds and replaces the current recording, so export first if you want to keep it.">你是左边的蓝色机甲，用 WASD、方向键或拖动画面移动，碰到光盘会自动弹回。空格是强击：9 帧内护盾更宽、回球更快，能量槽充满才能再用。一局 30 秒，会替换当前录像，想留的请先导出。</p></section>
+<section><h3 data-en="In your own game">用到自己的游戏</h3><p><span data-en="The rollback engine is one file without dependencies.">回滚引擎只有一个文件，没有依赖。</span> <a href="https://github.com/SteinsGatee/rollback-lab#readme" data-en="See the interface and an example">看接口和例子</a></p></section>
+</section>
+<footer><a href="https://github.com/SteinsGatee/rollback-lab" data-en="Source code">源代码</a><a href="https://github.com/SteinsGatee" data-en="More tools by Akuya">Akuya 的更多工具</a></footer>
 </main>
-<footer class="wrap line"><button class="quiet" id="demo">恢复示例录像</button><span class="local">只在本机运行</span><a href="https://github.com/SteinsGatee/rollback-lab#readme">接口与复现实验 ↗</a></footer>
 </body>
 </html>
