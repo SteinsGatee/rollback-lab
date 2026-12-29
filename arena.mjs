@@ -7,6 +7,7 @@ export const LEFT = 1, RIGHT = 2, UP = 4, DOWN = 8, STRIKE = 16
 export const COOLDOWN = 42, ACTIVE = 9
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 const center = (TOP + BOTTOM) * Q / 2
+const low = (TOP + 11) * Q, high = (BOTTOM - 11) * Q
 
 function pilot(side) {
   return { x: (side ? 818 : 182) * Q, y: center, vx: 0, vy: 0, cd: 0, hit: 0, score: 0 }
@@ -40,15 +41,20 @@ function intercept(before, after, prev, next, direction) {
   const start = (prev.x - before.x) * direction - 30 * Q
   const end = (next.x - after.x) * direction - 30 * Q
   if (start < 0 || end > 0 || start === end) return false
-  const dy0 = prev.y - before.y
-  const dy1 = next.y - after.y
-  const offset = Math.trunc((dy1 * start - dy0 * end) / (start - end))
+  // Contact time is start/span. Fold the unreflected path at that instant,
+  // not at the end of the tick. Keep the denominator until after the hit test.
+  const span = start - end
+  const rawY = prev.y * span + prev.vy * start
+  const wall = rawY < low * span ? low : rawY > high * span ? high : null
+  const contactY = wall === null ? rawY : 2 * wall * span - rawY
+  const offset = contactY - (before.y * span + after.vy * start)
   const power = boosted(after)
-  if (Math.abs(offset) > (power ? 89 : 51) * Q) return false
+  if (Math.abs(offset) > (power ? 89 : 51) * Q * span) return false
   next.x = after.x + (30 * Q - end) * direction
   next.vx = direction * Math.min(24 * Q, Math.abs(prev.vx) + (power ? 64 : 12))
-  const spin = Math.trunc(offset / 7) + Math.trunc(after.vy * 3 / 5)
-  next.vy = clamp(spin + Math.trunc(prev.vy / 3), -12 * Q, 12 * Q)
+  const spin = Math.trunc(offset / (7 * span)) + Math.trunc(after.vy * 3 / 5)
+  const incoming = wall === null ? prev.vy : -prev.vy
+  next.vy = clamp(spin + Math.trunc(incoming / 3), -12 * Q, 12 * Q)
   after.hit = power ? 14 : 9
   return true
 }
@@ -65,7 +71,6 @@ export function step(state, local, remote) {
   }
   orb.x += orb.vx
   orb.y += orb.vy
-  const low = (TOP + 11) * Q, high = (BOTTOM - 11) * Q
   if (orb.y < low || orb.y > high) {
     orb.y = 2 * (orb.y < low ? low : high) - orb.y
     orb.vy = -orb.vy

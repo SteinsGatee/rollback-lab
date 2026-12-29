@@ -81,6 +81,58 @@ test('a fast disc crosses the swept hit plane, a miss scores once', () => {
   assert.ok(missed.serve > 0)
 })
 
+// A straight chord between the start and the reflected end of a tick cuts
+// inside the actual path. Pin the original pre-contact snapshots: seed 114
+// already takes a different trajectory at F407 after fixing the bounce.
+for (const [seed, frame, reach, wall, numerator, denominator, pilot, disc, keys] of [
+  [77, 517, 51, BOTTOM - 11, 163, 220,
+    { x:11493, y:5753, vx:0, vy:120, cd:0 }, { x:10850, y:6676, vx:220, vy:164 }, [0,8]],
+  [114, 976, 89, TOP + 11, 98, 148,
+    { x:13052, y:3111, vx:72, vy:-120, cd:35 }, { x:12474, y:1608, vx:220, vy:-192 }, [4,22]]
+]) {
+  test('wall bounce before shield contact misses: seed ' + seed + ', F' + frame, () => {
+    const before = initialState(seed)
+    Object.assign(before, { serve:0, rally:2, orb:disc, b:{ ...before.b, ...pilot } })
+    const after = step(before, ...keys)
+    const orb = before.orb
+    assert.equal(before.b.x - orb.x - 30 * Q, numerator)
+    assert.equal(orb.vx - after.b.vx, denominator)
+    const t = numerator / denominator
+    const wallTime = (wall * Q - orb.y) / orb.vy
+    assert.ok(wallTime > 0 && wallTime < t)
+    const y = wall * Q - (t - wallTime) * orb.vy
+    assert.ok(Math.abs(y - (before.b.y + t * after.b.vy)) > reach * Q)
+    assert.equal(after.b.hit, 0)
+    assert.equal(after.rally, before.rally)
+    assert.equal(after.orb.vx, orb.vx)
+    assert.equal(after.orb.vy, -orb.vy)
+    assert.ok(run({ ...DEFAULT, seed }).verified.ok)
+  })
+}
+
+test('shield includes exact edge but excludes half a fixed-point unit beyond it', () => {
+  const s = initialState(8)
+  s.serve = 0
+  s.orb = { x:s.a.x + 36*Q, y:s.a.y + 51*Q, vx:-12*Q, vy:0 }
+  assert.equal(step(s, 0, 0).rally, 1)
+  s.orb.vy = 1
+  assert.equal(step(s, 0, 0).rally, 0)
+})
+
+test('arrival count includes the immediate packet but only late inputs rewind', () => {
+  const lab = run({ ...DEFAULT, delay:0, jitter:75 })
+  const due = lab.packets.filter(p => p?.at === 4)
+  assert.deepEqual(due.map(p => p.frame), [3,4])
+  const event = lab.events.find(e => e.clock === 4)
+  assert.equal(event.batch, 2)
+  assert.deepEqual([event.from, event.to, event.depth], [3,3,1])
+  assert.equal(lab.engine.guesses[4], due[1].input)
+  const counts = new Map()
+  for (const {at} of lab.packets.slice(1)) counts.set(at, (counts.get(at) ?? 0) + 1)
+  for (const e of lab.events) assert.equal(e.batch, counts.get(e.clock))
+  assert.ok(lab.verified.ok)
+})
+
 test('ideal link produces no predictions or rollbacks', () => {
   const lab = run({ ...DEFAULT, delay: 0, jitter: 0, loss: 0, reorder: 0 })
   assert.equal(lab.summary().delayed, 0)

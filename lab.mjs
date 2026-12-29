@@ -59,11 +59,11 @@ export class Lab {
 
   get head() { return this.engine.head }
 
-  receive(due, clock) {
+  receive(due, clock, batch = due.length) {
     const correction = this.engine.receive(due)
     if (!correction) return
     const { from, to, depth, before, after, predicted, actual } = correction
-    this.events.push({ clock, from, to, depth, predicted, actual, batch:due.length, jump: distance(before.b, after.b) })
+    this.events.push({ clock, from, to, depth, predicted, actual, batch, jump: distance(before.b, after.b) })
     for (let f = from; f <= to; f++) this.revisions[f]++
   }
 
@@ -77,10 +77,11 @@ export class Lab {
     const packet = this.link.schedule(f, b)
     this.packets.push(packet)
     const due = this.link.take(f)
+    const batch = due.length
     // A packet for this very frame can bypass prediction, but earlier
     // packets must correct the previous head before presenting the new state.
     if (packet.at === f) due.pop()
-    if (due.length) this.receive(due, f)
+    if (due.length) this.receive(due, f, batch)
     const displayed = this.engine.advance(a, packet.at === f ? b : undefined)
     this.errors.push(distance(displayed.b, this.reference[f].b))
     this.revisions.push(0)
