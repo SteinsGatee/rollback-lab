@@ -595,6 +595,11 @@ $('lang').onclick = () => {
   memory.set('akuya-lang', lang)
   speak()
   paint()
+  const url = new URL(location)
+  if (url.searchParams.has('lang')) {
+    url.searchParams.set('lang', lang)
+    history.replaceState(history.state, '', url)
+  }
 }
 
 /** ?seed=…&delay=…&jitter=…&loss=…&reorder=…&prediction=…&frame=… restores a shared experiment. */
